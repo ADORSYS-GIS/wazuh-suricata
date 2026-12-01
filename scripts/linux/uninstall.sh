@@ -190,6 +190,14 @@ restart_wazuh_agent() {
 
 # Stop Suricata services
 stop_suricata_services() {
+    # Log rotation installed by install.sh
+    if command_exists systemctl; then
+        maybe_sudo systemctl disable --now wazuh-suricata-logrotate.timer 2>/dev/null || true
+    fi
+    maybe_sudo rm -f /etc/systemd/system/wazuh-suricata-logrotate.service \
+        /etc/systemd/system/wazuh-suricata-logrotate.timer \
+        /etc/cron.hourly/wazuh-suricata-logrotate 2>/dev/null || true
+
     info_message "Stopping Suricata services..."
     
     if command_exists systemctl; then

@@ -730,6 +730,127 @@ create_launchd_service() {
     return 0
 }
 
+# Writes scripts/shared/rotate-logs.sh to the given path. The script is embedded
+# so the rotation does not depend on a download; tests/test-rotate-logs.bats
+# checks that this copy matches the shared file.
+write_rotate_script() {
+    local dest="$1"
+    local tmp="$TMP_DIR/rotate-logs.sh"
+    cat > "$tmp" <<'ROTATE_LOGS_EOF'
+#!/bin/bash
+# =============================================================================
+# Suricata log rotation (copy and truncate)
+#
+# Suricata appends to eve.json, fast.log, stats.log and suricata.log for as
+# long as it runs. Nothing else limits them, so on a laptop they grow until
+# the disk is full. This script is run every hour by launchd (macOS) or a
+# systemd timer or cron (Linux), installed by install.sh.
+#
+# For each log that is larger than the limit it keeps one compressed copy of
+# the content (<name>.1.gz) and then empties the file in place. Suricata keeps
+# its file handle and goes on appending, so it does not need a restart or a
+# signal, and the Wazuh agent sees a truncated file and reads on from the
+# start.
+#
+# A log that has already grown far past the limit is emptied without a copy:
+# compressing tens of gigabytes on a disk that is nearly full would make
+# things worse.
+#
+# Environment:
+#   SURICATA_LOG_DIR             log directory
+#                                (default /opt/wazuh/suricata/var/log/suricata)
+#   SURICATA_LOG_MAX_BYTES       rotate a log at this size (default 100 MiB)
+#   SURICATA_LOG_COPY_MAX_BYTES  largest log that still gets a compressed copy
+#                                (default 4 x SURICATA_LOG_MAX_BYTES)
+# =============================================================================
+
+set -u
+
+LOG_DIR="${SURICATA_LOG_DIR:-/opt/wazuh/suricata/var/log/suricata}"
+MAX_BYTES="${SURICATA_LOG_MAX_BYTES:-104857600}"
+COPY_MAX_BYTES="${SURICATA_LOG_COPY_MAX_BYTES:-$((MAX_BYTES * 4))}"
+LOG_NAMES="eve.json fast.log stats.log suricata.log"
+
+file_size() {
+    # BSD stat (macOS) first, GNU stat (Linux) second.
+    stat -f %z "$1" 2>/dev/null || stat -c %s "$1" 2>/dev/null || echo 0
+}
+
+rotate_one() {
+    local file="$1" size
+    [ -f "$file" ] || return 0
+    [ -L "$file" ] && return 0
+    size=$(file_size "$file")
+    case "$size" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$size" -ge "$MAX_BYTES" ] || return 0
+
+    if [ "$size" -le "$COPY_MAX_BYTES" ]; then
+        if gzip -c "$file" > "$file.1.gz.tmp" 2>/dev/null; then
+            mv -f "$file.1.gz.tmp" "$file.1.gz"
+        else
+            rm -f "$file.1.gz.tmp"
+        fi
+    else
+        rm -f "$file.1.gz" "$file.1.gz.tmp"
+    fi
+
+    : > "$file"
+    echo "rotated $file ($size bytes)"
+    return 0
+}
+
+[ -d "$LOG_DIR" ] || exit 0
+
+for name in $LOG_NAMES; do
+    rotate_one "$LOG_DIR/$name"
+done
+
+exit 0
+ROTATE_LOGS_EOF
+    maybe_sudo install -m 755 "$tmp" "$dest"
+    return 0
+}
+
+# Install the hourly log rotation (scripts/shared/rotate-logs.sh).
+# Suricata appends to its logs for as long as it runs, and nothing else on
+# macOS limits them. Runs once at load, so logs that are already too large are
+# emptied right away.
+setup_log_rotation() {
+    local rotate_script="/opt/wazuh/suricata/bin/rotate-logs.sh"
+    local plist_file="/Library/LaunchDaemons/com.adorsys.suricata-logrotate.plist"
+
+    info_message "Installing Suricata log rotation..."
+    maybe_sudo mkdir -p "/opt/wazuh/suricata/bin"
+    write_rotate_script "$rotate_script"
+    maybe_sudo chown root:wheel "$rotate_script"
+    maybe_sudo chmod 755 "$rotate_script"
+
+    create_file "$plist_file" "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<plist version=\"1.0\">
+<dict>
+    <key>Label</key>
+    <string>com.adorsys.suricata-logrotate</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>$rotate_script</string>
+    </array>
+    <key>StartInterval</key>
+    <integer>3600</integer>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>"
+    maybe_sudo chown root:wheel "$plist_file"
+    maybe_sudo chmod 644 "$plist_file"
+
+    maybe_sudo launchctl unload "$plist_file" 2>/dev/null || true
+    maybe_sudo launchctl load -w "$plist_file" 2>/dev/null || warn_message "Loading plist failed: $plist_file"
+    success_message "Suricata log rotation installed (hourly)"
+    return 0
+}
+
 #=============================================================================
 # MAIN INSTALLATION LOGIC
 #=============================================================================
@@ -752,6 +873,8 @@ main() {
     # Skip installation if already installed correctly
     if [[ "${SKIP_INSTALL:-0}" -eq 1 ]] ; then
         info_message "Suricata $SURICATA_VERSION is already installed. Refreshing rules..."
+        # Existing installations get the log rotation too.
+        setup_log_rotation
         download_rules
         success_message "Suricata $SURICATA_VERSION is already installed and rules updated. Exiting."
         exit 0
@@ -770,6 +893,7 @@ main() {
             error_message "Remote installer failed"
             exit 1
         fi
+        setup_log_rotation
         exit 0
     fi
     
@@ -798,6 +922,9 @@ main() {
     
     # Create LaunchDaemon for automatic startup
     create_launchd_service
+
+    # Keep the logs from filling the disk
+    setup_log_rotation
     
     echo ""
     success_message "Suricata installation completed successfully!"
