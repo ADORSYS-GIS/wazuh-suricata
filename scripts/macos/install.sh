@@ -756,20 +756,19 @@ write_rotate_script() {
 # compressing tens of gigabytes on a disk that is nearly full would make
 # things worse.
 #
-# Environment:
-#   SURICATA_LOG_DIR             log directory
-#                                (default /opt/wazuh/suricata/var/log/suricata)
-#   SURICATA_LOG_MAX_BYTES       rotate a log at this size (default 100 MiB)
-#   SURICATA_LOG_COPY_MAX_BYTES  largest log that still gets a compressed copy
-#                                (default 4 x SURICATA_LOG_MAX_BYTES)
+# The log directory and the limits are fixed in this file on purpose: the job
+# runs as root, so nothing from its environment or arguments decides which
+# files it empties.
 # =============================================================================
 
 set -u
 
-LOG_DIR="${SURICATA_LOG_DIR:-/opt/wazuh/suricata/var/log/suricata}"
-MAX_BYTES="${SURICATA_LOG_MAX_BYTES:-104857600}"
-COPY_MAX_BYTES="${SURICATA_LOG_COPY_MAX_BYTES:-$((MAX_BYTES * 4))}"
-LOG_NAMES=("eve.json" "fast.log" "stats.log" "suricata.log")
+readonly LOG_DIR="/opt/wazuh/suricata/var/log/suricata"
+# Rotate a log at 100 MiB.
+readonly MAX_BYTES=104857600
+# Largest log that still gets a compressed copy (4 x MAX_BYTES).
+readonly COPY_MAX_BYTES=419430400
+readonly LOG_NAMES=("eve.json" "fast.log" "stats.log" "suricata.log")
 
 # Prints the size of a file in bytes, or 0 when it cannot be read.
 file_size() {
