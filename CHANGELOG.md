@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[ffd3813](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ffd3813eb7660979476c1ce6fac45cb105eb3ba9)...[d50f688](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/d50f6888bd0470eb10445913cbe7adef0e0d84ca)
+[ffd3813](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ffd3813eb7660979476c1ce6fac45cb105eb3ba9)...[60e3c37](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/60e3c371e899bd474dcaa9ea3f6a4a39eba825c0)
 
 ### Bug Fixes
 
@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 - Use script-scoped ChecksumsPath default in Download-And-VerifyFile ([`47048ca`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/47048ca64ecae0662a07b22bca0c11357f24ebf4))
 - Use ubuntu-22.04 with fallback compilation for kcov installation ([`1bc0b83`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/1bc0b83875e9dc7fa8f4cfaa32bdac2180e80a06))
 - Drop quotes from extra-sonar-args in sonarqube workflow ([`ff45871`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ff45871fb3cdaffa49abb01a8cdf44b39cd93b47))
+- Rotate Suricata logs so they cannot fill the disk (ADR-0004) ([`5bf08fc`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/5bf08fc6c8d191774d39eaf6bf3230e97832573c))
+- Write the rotation script in the repository's shell style (#77) ([`4d8d0a7`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/4d8d0a7480ec5060d68a56884609c95a1b31a79a))
+- Fix the log directory and limits inside the rotation script (#78) ([`15705b7`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/15705b706b5bb33de9098bd534a96982d6205ed2))
+- Let PlistBuddy write the log rotation LaunchDaemon (#79) ([`60e3c37`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/60e3c371e899bd474dcaa9ea3f6a4a39eba825c0))
 
 ### Documentation
 
@@ -44,6 +48,7 @@ All notable changes to this project will be documented in this file.
 - Update CHANGELOG.md and checksums [skip ci] ([`a76e37d`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/a76e37d45e35263d73563d16b45b87f7dac44908))
 - Update CHANGELOG.md and checksums [skip ci] ([`ecd1e9b`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ecd1e9b3ab682e24afc1073b3fcae44e38f5e119))
 - Update ADR-0002 implementation status to Closed and Merged ([`25bb478`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/25bb478d036fb070f3d2d44dd4cc20e9e2c35370))
+- Update CHANGELOG.md and checksums [skip ci] ([`15ab67b`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/15ab67b47d5e5068c5d78ee5a002851f7e9d5b87))
 
 ### Features
 
