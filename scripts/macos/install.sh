@@ -845,23 +845,16 @@ setup_log_rotation() {
     maybe_sudo chown root:wheel "$rotate_script"
     maybe_sudo chmod 755 "$rotate_script"
 
-    create_file "$plist_file" "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
-<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
-<plist version=\"1.0\">
-<dict>
-    <key>Label</key>
-    <string>com.adorsys.suricata-logrotate</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/bin/bash</string>
-        <string>$rotate_script</string>
-    </array>
-    <key>StartInterval</key>
-    <integer>3600</integer>
-    <key>RunAtLoad</key>
-    <true/>
-</dict>
-</plist>"
+    # PlistBuddy writes the property list, so its XML header is the system's own.
+    maybe_sudo rm -f "$plist_file"
+    maybe_sudo /usr/libexec/PlistBuddy \
+        -c "Add :Label string com.adorsys.suricata-logrotate" \
+        -c "Add :ProgramArguments array" \
+        -c "Add :ProgramArguments:0 string /bin/bash" \
+        -c "Add :ProgramArguments:1 string $rotate_script" \
+        -c "Add :StartInterval integer 3600" \
+        -c "Add :RunAtLoad bool true" \
+        "$plist_file" >/dev/null
     maybe_sudo chown root:wheel "$plist_file"
     maybe_sudo chmod 644 "$plist_file"
 
