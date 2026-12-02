@@ -149,6 +149,19 @@ To remove Suricata, the scheduled task, and related files:
 
 ---
 
+## Log Rotation (Linux and macOS)
+
+The installer schedules `/opt/wazuh/suricata/bin/rotate-logs.sh` to run every hour. When `eve.json`, `fast.log`, `stats.log` or `suricata.log` is larger than 100 MiB, the script keeps one compressed copy (`<name>.1.gz`) and empties the file. Suricata does not need a restart. See [ADR-0004](../adr/0004-rotate-suricata-logs-by-copy-and-truncate.md).
+
+Running the installer again on a machine that already has Suricata installs the rotation as well.
+
+| System | Scheduled by | Check |
+| :----- | :----------- | :---- |
+| macOS | LaunchDaemon `com.adorsys.suricata-logrotate` | `sudo launchctl list com.adorsys.suricata-logrotate` |
+| Linux | systemd timer `wazuh-suricata-logrotate.timer` (or `/etc/cron.hourly`) | `systemctl list-timers wazuh-suricata-logrotate.timer` |
+
+To rotate at once: `sudo bash /opt/wazuh/suricata/bin/rotate-logs.sh`.
+
 ## 4. Connecting Suricata to Wazuh Agent
 
 To allow the Wazuh agent to read Suricata events and forward them to your manager, add this block to your agent configuration file (`ossec.conf`). This configuration applies to both Linux and macOS, since both use the same `eve.json` path:

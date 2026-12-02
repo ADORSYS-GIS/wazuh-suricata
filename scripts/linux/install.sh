@@ -997,6 +997,153 @@ suricata_installation() {
 }
 
 # Main function
+# Writes scripts/shared/rotate-logs.sh to the given path. The script is embedded
+# so the rotation does not depend on a download; tests/test-rotate-logs.bats
+# checks that this copy matches the shared file.
+write_rotate_script() {
+    local dest="$1"
+    local tmp="$TMP_DIR/rotate-logs.sh"
+    cat > "$tmp" <<'ROTATE_LOGS_EOF'
+#!/bin/bash
+# =============================================================================
+# Suricata log rotation (copy and truncate)
+#
+# Suricata appends to eve.json, fast.log, stats.log and suricata.log for as
+# long as it runs. Nothing else limits them, so on a laptop they grow until
+# the disk is full. This script is run every hour by launchd (macOS) or a
+# systemd timer or cron (Linux), installed by install.sh.
+#
+# For each log that is larger than the limit it keeps one compressed copy of
+# the content (<name>.1.gz) and then empties the file in place. Suricata keeps
+# its file handle and goes on appending, so it does not need a restart or a
+# signal, and the Wazuh agent sees a truncated file and reads on from the
+# start.
+#
+# A log that has already grown far past the limit is emptied without a copy:
+# compressing tens of gigabytes on a disk that is nearly full would make
+# things worse.
+#
+# The log directory and the limits are fixed in this file on purpose: the job
+# runs as root, so nothing from its environment or arguments decides which
+# files it empties.
+# =============================================================================
+
+set -u
+
+readonly LOG_DIR="/opt/wazuh/suricata/var/log/suricata"
+# Rotate a log at 100 MiB.
+readonly MAX_BYTES=104857600
+# Largest log that still gets a compressed copy (4 x MAX_BYTES).
+readonly COPY_MAX_BYTES=419430400
+readonly LOG_NAMES=("eve.json" "fast.log" "stats.log" "suricata.log")
+
+# Prints the size of a file in bytes, or 0 when it cannot be read.
+file_size() {
+    local file="$1"
+    local size=""
+    # BSD stat (macOS) first, GNU stat (Linux) second.
+    size=$(stat -f %z "$file" 2>/dev/null) || size=$(stat -c %s "$file" 2>/dev/null) || size="0"
+    if [[ ! "$size" =~ ^[0-9]+$ ]]; then
+        size="0"
+    fi
+    echo "$size"
+    return 0
+}
+
+# Keeps one compressed copy of a log that is over the limit, then empties it.
+rotate_one() {
+    local file="$1"
+    local copy="${file}.1.gz"
+    local copy_tmp="${file}.1.gz.tmp"
+    local size=""
+
+    # Regular files only: a symlink could point anywhere.
+    if [[ ! -f "$file" || -L "$file" ]]; then
+        return 0
+    fi
+
+    size=$(file_size "$file")
+    if [[ "$size" -lt "$MAX_BYTES" ]]; then
+        return 0
+    fi
+
+    if [[ "$size" -gt "$COPY_MAX_BYTES" ]]; then
+        rm -f "$copy" "$copy_tmp"
+    elif gzip -c "$file" > "$copy_tmp" 2>/dev/null; then
+        mv -f "$copy_tmp" "$copy"
+    else
+        rm -f "$copy_tmp"
+    fi
+
+    : > "$file"
+    echo "rotated $file ($size bytes)"
+    return 0
+}
+
+main() {
+    local name=""
+    if [[ ! -d "$LOG_DIR" ]]; then
+        return 0
+    fi
+    for name in "${LOG_NAMES[@]}"; do
+        rotate_one "${LOG_DIR}/${name}"
+    done
+    return 0
+}
+
+main
+exit 0
+ROTATE_LOGS_EOF
+    maybe_sudo install -m 755 "$tmp" "$dest"
+    return 0
+}
+
+# Install the hourly log rotation (scripts/shared/rotate-logs.sh).
+# The packages install under /opt/wazuh/suricata and bring no logrotate
+# configuration, so nothing else limits the logs.
+setup_log_rotation() {
+    local rotate_script="/opt/wazuh/suricata/bin/rotate-logs.sh"
+    local unit_dir="/etc/systemd/system"
+    local unit_name="wazuh-suricata-logrotate"
+
+    info_message "Installing Suricata log rotation..."
+    maybe_sudo mkdir -p "/opt/wazuh/suricata/bin"
+    write_rotate_script "$rotate_script"
+    maybe_sudo chmod 755 "$rotate_script"
+
+    if command_exists systemctl && [[ -d "$unit_dir" ]] ; then
+        create_file "$unit_dir/$unit_name.service" "[Unit]
+Description=Rotate Suricata logs (copy and truncate)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $rotate_script"
+        create_file "$unit_dir/$unit_name.timer" "[Unit]
+Description=Rotate Suricata logs every hour
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target"
+        maybe_sudo systemctl daemon-reload 2>/dev/null || true
+        maybe_sudo systemctl enable --now "$unit_name.timer" 2>/dev/null \
+            || warn_message "Could not enable $unit_name.timer"
+        maybe_sudo systemctl start "$unit_name.service" 2>/dev/null || true
+        success_message "Suricata log rotation installed (systemd timer, hourly)"
+    elif [[ -d "/etc/cron.hourly" ]] ; then
+        create_file "/etc/cron.hourly/$unit_name" "#!/bin/sh
+exec /bin/bash $rotate_script"
+        maybe_sudo chmod 755 "/etc/cron.hourly/$unit_name"
+        success_message "Suricata log rotation installed (cron.hourly)"
+    else
+        warn_message "Neither systemd nor /etc/cron.hourly found; Suricata logs are not rotated"
+    fi
+    return 0
+}
+
 main() {
     info_message "Starting Suricata installation script v${SURICATA_VERSION}"
     info_message "Detected OS: ${OS}"
@@ -1016,6 +1163,8 @@ main() {
     # If existing installation was verified, still download rules but skip binary installation
     if [[ "${SKIP_INSTALL:-0}" -eq 1 ]] ; then
         info_message "Suricata $SURICATA_VERSION is already installed. Refreshing rules..."
+        # Existing installations get the log rotation too.
+        setup_log_rotation
         download_rules
         success_message "Suricata $SURICATA_VERSION is already installed and rules updated. Exiting."
         exit 0
@@ -1025,6 +1174,7 @@ main() {
     case "$OS" in
         linux)
             suricata_installation
+            setup_log_rotation
             ;;
         *)
             error_message "Unsupported operating system: $OS"

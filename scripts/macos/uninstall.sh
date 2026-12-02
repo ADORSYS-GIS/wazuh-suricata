@@ -183,6 +183,13 @@ stop_suricata_services() {
     else
         info_message "No Suricata LaunchDaemon found"
     fi
+
+    local rotate_plist="/Library/LaunchDaemons/com.adorsys.suricata-logrotate.plist"
+    if [[ -f "$rotate_plist" ]] ; then
+        info_message "Removing Suricata log rotation..."
+        maybe_sudo launchctl unload "$rotate_plist" 2>/dev/null || true
+        maybe_sudo rm -f "$rotate_plist"
+    fi
     return 0
 }
 
