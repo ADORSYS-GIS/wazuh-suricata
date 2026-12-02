@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[ffd3813](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ffd3813eb7660979476c1ce6fac45cb105eb3ba9)...[60e3c37](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/60e3c371e899bd474dcaa9ea3f6a4a39eba825c0)
+[ffd3813](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ffd3813eb7660979476c1ce6fac45cb105eb3ba9)...[1e25905](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/1e2590544aad88f79d40ecc9412b0d958e2b83d7)
 
 ### Bug Fixes
 
@@ -13,10 +13,7 @@ All notable changes to this project will be documented in this file.
 - Use script-scoped ChecksumsPath default in Download-And-VerifyFile ([`47048ca`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/47048ca64ecae0662a07b22bca0c11357f24ebf4))
 - Use ubuntu-22.04 with fallback compilation for kcov installation ([`1bc0b83`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/1bc0b83875e9dc7fa8f4cfaa32bdac2180e80a06))
 - Drop quotes from extra-sonar-args in sonarqube workflow ([`ff45871`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/ff45871fb3cdaffa49abb01a8cdf44b39cd93b47))
-- Rotate Suricata logs so they cannot fill the disk (ADR-0004) ([`5bf08fc`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/5bf08fc6c8d191774d39eaf6bf3230e97832573c))
-- Write the rotation script in the repository's shell style (#77) ([`4d8d0a7`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/4d8d0a7480ec5060d68a56884609c95a1b31a79a))
-- Fix the log directory and limits inside the rotation script (#78) ([`15705b7`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/15705b706b5bb33de9098bd534a96982d6205ed2))
-- Let PlistBuddy write the log rotation LaunchDaemon (#79) ([`60e3c37`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/60e3c371e899bd474dcaa9ea3f6a4a39eba825c0))
+- Rotate Suricata logs so they cannot fill the disk (ADR-0004) (#80) ([`1e25905`](https://github.com/ADORSYS-GIS/wazuh-suricata/commit/1e2590544aad88f79d40ecc9412b0d958e2b83d7))
 
 ### Documentation
 
