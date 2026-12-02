@@ -30,29 +30,44 @@ set -u
 LOG_DIR="${SURICATA_LOG_DIR:-/opt/wazuh/suricata/var/log/suricata}"
 MAX_BYTES="${SURICATA_LOG_MAX_BYTES:-104857600}"
 COPY_MAX_BYTES="${SURICATA_LOG_COPY_MAX_BYTES:-$((MAX_BYTES * 4))}"
-LOG_NAMES="eve.json fast.log stats.log suricata.log"
+LOG_NAMES=("eve.json" "fast.log" "stats.log" "suricata.log")
 
+# Prints the size of a file in bytes, or 0 when it cannot be read.
 file_size() {
+    local file="$1"
+    local size=""
     # BSD stat (macOS) first, GNU stat (Linux) second.
-    stat -f %z "$1" 2>/dev/null || stat -c %s "$1" 2>/dev/null || echo 0
+    size=$(stat -f %z "$file" 2>/dev/null) || size=$(stat -c %s "$file" 2>/dev/null) || size="0"
+    if [[ ! "$size" =~ ^[0-9]+$ ]]; then
+        size="0"
+    fi
+    echo "$size"
+    return 0
 }
 
+# Keeps one compressed copy of a log that is over the limit, then empties it.
 rotate_one() {
-    local file="$1" size
-    [ -f "$file" ] || return 0
-    [ -L "$file" ] && return 0
-    size=$(file_size "$file")
-    case "$size" in ''|*[!0-9]*) return 0 ;; esac
-    [ "$size" -ge "$MAX_BYTES" ] || return 0
+    local file="$1"
+    local copy="${file}.1.gz"
+    local copy_tmp="${file}.1.gz.tmp"
+    local size=""
 
-    if [ "$size" -le "$COPY_MAX_BYTES" ]; then
-        if gzip -c "$file" > "$file.1.gz.tmp" 2>/dev/null; then
-            mv -f "$file.1.gz.tmp" "$file.1.gz"
-        else
-            rm -f "$file.1.gz.tmp"
-        fi
+    # Regular files only: a symlink could point anywhere.
+    if [[ ! -f "$file" || -L "$file" ]]; then
+        return 0
+    fi
+
+    size=$(file_size "$file")
+    if [[ "$size" -lt "$MAX_BYTES" ]]; then
+        return 0
+    fi
+
+    if [[ "$size" -gt "$COPY_MAX_BYTES" ]]; then
+        rm -f "$copy" "$copy_tmp"
+    elif gzip -c "$file" > "$copy_tmp" 2>/dev/null; then
+        mv -f "$copy_tmp" "$copy"
     else
-        rm -f "$file.1.gz" "$file.1.gz.tmp"
+        rm -f "$copy_tmp"
     fi
 
     : > "$file"
@@ -60,10 +75,16 @@ rotate_one() {
     return 0
 }
 
-[ -d "$LOG_DIR" ] || exit 0
+main() {
+    local name=""
+    if [[ ! -d "$LOG_DIR" ]]; then
+        return 0
+    fi
+    for name in "${LOG_NAMES[@]}"; do
+        rotate_one "${LOG_DIR}/${name}"
+    done
+    return 0
+}
 
-for name in $LOG_NAMES; do
-    rotate_one "$LOG_DIR/$name"
-done
-
+main
 exit 0
